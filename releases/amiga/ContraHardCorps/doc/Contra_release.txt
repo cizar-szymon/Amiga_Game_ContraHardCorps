@@ -1,0 +1,34 @@
+Contra Hard Corps dla Amigi - historia wydan
+============================================
+
+Bledy zglaszaj klawiszem F10 (albo Help) w grze: zapisuje stan gry i obraz
+i otwiera okno zgloszenia. Podaj numer wydania ("Version Contra" w Shellu).
+
+0.04 (2.12.2026)
+- Okno startowe: przy kazdym dzialaniu jego nazwa w grze (Zmiana broni,
+  Strzal, Skok), a obok klawisz albo przycisk w wybranym trybie sterowania
+  (klawiatura, joystick: Przycisk 1, Przycisk 2, Spacja; pad CD32: kolor).
+
+0.03 (2.12.2026)
+- Szybsze rysowanie obrazu: mniej pominietych klatek, wiecej wolnego czasu
+  procesora (na A1200 z Warp 1260 ok. 25%).
+- Sprite'y wyswietlane jak na konsoli: limit 20 sprite'ow i 320 pikseli
+  w linii, maskowanie sprite'ow, kolejnosc nakladania jak w ukladzie VDP.
+
+0.02 (1.12.2026)
+- Okno ustawien zamyka sie po nacisnieciu Graj, gra startuje sama.
+- Joystick 2-przyciskowy w dwoch ukladach: "1 strzal, 2 bron, Spacja skok"
+  albo "1 strzal, 2 skok, Spacja bron" (gra potrzebuje trzech przyciskow).
+- Muzyka poziomow gra do konca poziomu; krotkie melodie (np. po poziomie)
+  graja jako muzyka.
+
+0.01 (1.12.2026) - pierwsza wersja testowa
+- Gra z Mega Drive dziala natywnie na 68060 (karta Warp): logo, tytul,
+  wybor postaci, ekrany fabuly, poziomy.
+- Efekty obrazu z przerwan linii: falujace i rozciagane logo, tlo
+  przewijane w kazdej linii.
+- 60 klatek na sekunde w rytmie odswiezania ekranu (NTSC, jak konsola USA).
+- Dzwiek z nagran dzwiekow gry przez Paule albo AHI; muzyka wczytywana
+  przy pierwszym uzyciu utworu.
+- Sterowanie: klawiatura, joystick 2-przyciskowy, pad CD32; okno ustawien.
+- Esc z pytaniem; F10 / Help: zgloszenie bledu w oknie WarpReport na Workbenchu.

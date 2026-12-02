@@ -1,0 +1,37 @@
+Contra Hard Corps for the Amiga - release history
+=================================================
+
+Report bugs with F10 (or Help) in the game: it saves the game state and the
+picture and opens the report window. Give the release number ("Version
+Contra" in the Shell).
+
+0.04 (2.12.2026)
+- Settings window: each action shows its name in the game (Change weapon,
+  Fire, Jump) and next to it the key or button in the chosen control mode
+  (keyboard; joystick: Button 1, Button 2, Space; CD32 pad: colour).
+
+0.03 (2.12.2026)
+- Faster drawing: fewer skipped frames, more free processor time (about 25%
+  on an A1200 with a Warp 1260).
+- Sprites shown as on the console: 20 sprites and 320 pixels per line,
+  sprite masking, overlap order as in the VDP chip.
+
+0.02 (1.12.2026)
+- The settings window closes when you press Play, the game starts by itself.
+- 2-button joystick in two layouts: "1 Fire, 2 Weapon, Space Jump" or
+  "1 Fire, 2 Jump, Space Weapon" (the game needs three buttons).
+- Level music plays to the end of the level; short tunes (e.g. after a level)
+  play as music.
+
+0.01 (1.12.2026) - first test version
+- The Mega Drive game runs natively on the 68060 (Warp card): logo, title,
+  character select, story screens, levels.
+- Per-line video effects: waving and stretched logo, backgrounds scrolled
+  line by line.
+- 60 frames per second in step with the screen refresh (NTSC, like the US
+  console).
+- Sound from recordings of the game sounds through Paula or AHI; music is
+  loaded when a tune is first used.
+- Controls: keyboard, 2-button joystick, CD32 pad; settings window.
+- Esc with a question; F10 / Help: bug report in the WarpReport window on
+  the Workbench.

@@ -1,0 +1,24 @@
+Contra Hard Corps - instalacja / installation
+=============================================
+
+PL
+1. Rozpakuj szuflade ContraHardCorps (np. do Work:Games).
+2. Zainstaluj mmu.library (MMULib z Aminetu: util/libs/MMULib), jesli jej
+   nie masz w LIBS:.
+3. Skopiuj zrzut swojego kartridza "Contra - Hard Corps (USA)"
+   (2 MB, SHA-1 68ea84146105bda91f6056932ff4fb42aa3eb4a7) do szuflady rom
+   jako contra.md.
+4. Dzwiek: nagrania dzwiekow gry (index.txt i pliki *.snd) w szufladzie
+   sounds. Bez nich gra dziala bez dzwieku.
+5. Kliknij dwa razy ikone Contra.
+
+EN
+1. Unpack the ContraHardCorps drawer (e.g. to Work:Games).
+2. Install mmu.library (MMULib from Aminet: util/libs/MMULib) if it is not
+   in LIBS: yet.
+3. Copy your dump of the "Contra - Hard Corps (USA)" cartridge
+   (2 MB, SHA-1 68ea84146105bda91f6056932ff4fb42aa3eb4a7) to the rom drawer
+   as contra.md.
+4. Sound: recordings of the game sounds (index.txt and *.snd files) in the
+   sounds drawer. Without them the game is silent.
+5. Double-click the Contra icon.

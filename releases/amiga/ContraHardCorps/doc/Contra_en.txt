@@ -1,0 +1,87 @@
+CONTRA HARD CORPS for the Amiga (with a Warp card)
+==================================================
+
+Contra: Hard Corps (Konami, 1994) from the Mega Drive on the Amiga. This port
+runs the original Mega Drive game code directly on the 68060 of the Warp card:
+the game CPU is not emulated, the Mega Drive hardware (video, sound, pads) is
+replaced by Amiga code. The per-line video effects (waving and stretched
+planes, backgrounds scrolled line by line) are reproduced. You need your own
+dump of the cartridge (see Install.txt).
+
+The port is made for the Amiga 500 / 1200 / 3000 / 4000 with a Warp card
+(Warp 560, 1240, 1260, 1260 Extreme, 7060) and a 68060. Tested on an A1200
+with a Warp 1260 Extreme and an A4000 with a Warp 7060. This is a test version (beta).
+
+
+REQUIREMENTS
+------------
+- Amiga with a 68060 (Warp card), Fast RAM, AmigaOS 3.2
+- RTG (Picasso96) - the Warp graphics card, best with a 60 Hz screen (HDMI)
+- mmu.library (MMULib, Thomas Richter, Aminet: util/libs/MMULib)
+- your own dump of the "Contra - Hard Corps (USA)" cartridge, 2 MB
+- sound: recordings of the game sounds in the sounds drawer (see
+  Install.txt); without them the game is silent
+- for bug reports: a working TCP/IP stack (e.g. Roadshow)
+
+
+STARTING
+--------
+Double-click "Contra". A settings window opens:
+
+- Sound: Paula (fastest) or AHI.
+- Controls: keyboard (keys can be changed), 2-button joystick (two layouts,
+  the third action on Space), CD32 pad (buttons can be changed).
+- Play saves the settings and starts the game, the settings window closes.
+
+The game runs like a US Mega Drive (NTSC, 60 frames per second), in step with
+the screen refresh. In the heaviest places the picture skips some frames,
+the game runs at full speed.
+
+
+KEYS (default)
+--------------
+  arrows    move
+  Z         fire (B)
+  X         jump (C)
+  A         change weapon (A)
+  Return    Start (start the game, select, go on)
+  Space     like Start outside the game
+  P         pause
+  Esc       in the game: question, a second Esc goes back to the start (logo)
+            outside the game: question, a second Esc quits
+  F10, Help bug report (below)
+
+Joystick:
+- "1 Fire, 2 Weapon, Space Jump" or "1 Fire, 2 Jump, Space Weapon".
+  The joystick needs 2 buttons (the game needs fire, jump and weapon).
+- Outside the game (title, character select) fire works as Start.
+
+CD32 pad: red = fire, blue = jump, green = weapon, Play = Start,
+yellow = pause (can be changed in the settings window).
+
+
+BUG REPORTS (F10)
+-----------------
+F10 or Help pauses the game and saves the drawer user/bugNNN in the game
+drawer: bugNNN.txt (version, your Amiga, settings, game state),
+bugNNN-screen.bmp (picture) and bugNNN.bin (console state). Then the
+WarpReport window opens on the Workbench: your e-mail (remembered for the next
+time) and a description of up to 1000 characters. "Send" sends the report with
+these files to the game server (needs TCP/IP), "Exit" closes the window without
+sending. When the window closes, the game goes on. Always give the version
+number ("Version Contra" in the Shell).
+
+
+OPTIONS FOR ADVANCED USERS
+--------------------------
+The game program (ContraNative) takes options in the Shell, e.g.:
+  LOG=file       activity log (diagnostics)
+  SNDPRELOAD     all music recordings in memory at once (about 120 MB);
+                 by default a tune is loaded when it is first used
+
+
+RIGHTS
+------
+Contra (C) Konami, game (C) 1994 Konami. This port contains no game code or
+data - only a program that runs your cartridge dump. Port code: GNU GPL 2
+(doc/COPYING).

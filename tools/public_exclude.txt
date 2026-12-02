@@ -1,0 +1,18 @@
+# Pliki mastera, które NIE idą na publiczny GitHub (tools/push_public.sh), jak w RoboCopie
+# i Urban Strike (decyzja użytkownika 30.11.2026): bez bajtów i listingów kodu gry, bez narzędzi
+# analizy ROM-u i zgrywania dźwięków, bez plików MAME.
+
+# narzędzia analizy ROM-u (disasm, szukanie odwołań, przeróbki kodu z RoboCopa, pokrycie)
+tools/analysis/
+tools/ghidra_scripts/
+tools/rom_scan.py
+tools/rom_header.py
+tools/scan_absw.py
+tools/scan_full.py
+tools/compare_ram.py
+tools/mame_lua/
+
+# narzędzia zgrywania dźwięków
+tools/snd_convert_ct.py
+tools/snd_convert_rc.py
+tools/gems_parse.py

@@ -1,0 +1,39 @@
+Contra Hard Corps fuer Amiga - Versionsgeschichte
+=================================================
+
+Fehler mit F10 (oder Help) im Spiel melden: speichert Spielstand und Bild und
+oeffnet das Berichtsfenster. Die Versionsnummer angeben ("Version Contra" in
+der Shell).
+
+0.04 (2.12.2026)
+- Einstellungsfenster: jede Aktion mit ihrem Namen im Spiel (Waffenwechsel,
+  Schuss, Sprung), daneben die Taste oder der Knopf der gewaehlten Steuerung
+  (Tastatur; Joystick: Knopf 1, Knopf 2, Leertaste; CD32-Pad: Farbe).
+
+0.03 (2.12.2026)
+- Schnelleres Zeichnen: weniger ausgelassene Bilder, mehr freie
+  Prozessorzeit (etwa 25% auf einem A1200 mit Warp 1260).
+- Sprites wie auf der Konsole: 20 Sprites und 320 Pixel pro Zeile,
+  Sprite-Maskierung, Ueberdeckungsreihenfolge wie im VDP-Chip.
+
+0.02 (1.12.2026)
+- Das Einstellungsfenster schliesst sich nach Spielen, das Spiel startet von
+  selbst.
+- Joystick mit 2 Knoepfen in zwei Belegungen: "1 Schuss, 2 Waffe, Leertaste
+  Sprung" oder "1 Schuss, 2 Sprung, Leertaste Waffe" (das Spiel braucht drei
+  Knoepfe).
+- Die Levelmusik laeuft bis zum Ende des Levels; kurze Melodien (z. B. nach
+  einem Level) laufen als Musik.
+
+0.01 (1.12.2026) - erste Testversion
+- Das Mega-Drive-Spiel laeuft direkt auf dem 68060 (Warp-Karte): Logo, Titel,
+  Figurenauswahl, Story-Bildschirme, Level.
+- Zeileneffekte: wellendes und gestrecktes Logo, zeilenweise gescrollte
+  Hintergruende.
+- 60 Bilder pro Sekunde im Takt der Bildschirmwiederholung (NTSC, wie die
+  US-Konsole).
+- Ton aus Aufnahmen der Spielgeraeusche ueber Paula oder AHI; Musik wird beim
+  ersten Gebrauch eines Stuecks geladen.
+- Steuerung: Tastatur, Joystick mit 2 Knoepfen, CD32-Pad; Einstellungsfenster.
+- Esc mit Rueckfrage; F10 / Help: Fehlerbericht im Fenster WarpReport auf der
+  Workbench.

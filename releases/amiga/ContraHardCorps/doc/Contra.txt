@@ -1,0 +1,86 @@
+CONTRA HARD CORPS dla Amigi (z karta Warp)
+==========================================
+
+Contra: Hard Corps (Konami, 1994) z Mega Drive na Amige. Ten port wykonuje
+oryginalny kod gry z Mega Drive bezposrednio na procesorze 68060 karty Warp:
+procesor gry nie jest emulowany, sprzet Mega Drive (obraz, dzwiek, pady)
+zastapil kod Amigi. Efekty obrazu z przerwan linii (falujace i rozciagane
+plany, tlo przewijane w kazdej linii) sa odtwarzane. Potrzebny jest wlasny
+zrzut kartridza (patrz Install.txt).
+
+Port przeznaczony dla Amigi 500 / 1200 / 3000 / 4000 z karta Warp (Warp 560,
+1240, 1260, 1260 Extreme, 7060) i procesorem 68060. Sprawdzony na A1200
+z Warp 1260 Extreme i A4000 z Warp 7060. To wersja testowa (beta).
+
+
+WYMAGANIA
+---------
+- Amiga z 68060 (karta Warp), Fast RAM, AmigaOS 3.2
+- RTG (Picasso96) - karta graficzna Warpa, najlepiej ekran 60 Hz (HDMI)
+- mmu.library (MMULib, Thomas Richter, Aminet: util/libs/MMULib)
+- wlasny zrzut kartridza "Contra - Hard Corps (USA)", 2 MB
+- dzwiek: nagrania dzwiekow gry w szufladzie sounds (patrz Install.txt);
+  bez nich gra jest cicha
+- do zgloszen bledow: dzialajacy stos TCP/IP (np. Roadshow)
+
+
+URUCHOMIENIE
+------------
+Kliknij dwa razy "Contra". Otwiera sie okno ustawien:
+
+- Dzwiek: Paula (najszybsza) albo AHI.
+- Sterowanie: klawiatura (klawisze do zmiany), joystick 2-przyciskowy
+  (dwa rodzaje, trzecie dzialanie pod Spacja), pad CD32 (przyciski do zmiany).
+- Graj zapisuje ustawienia i uruchamia gre, okno ustawien sie zamyka.
+
+Gra dziala jak amerykanska konsola Mega Drive (NTSC, 60 klatek na sekunde),
+w rytmie odswiezania ekranu. W najciezszych miejscach obraz pomija czesc
+klatek, gra idzie w pelnym tempie.
+
+
+KLAWISZE (domyslne)
+-------------------
+  strzalki  ruch
+  Z         strzal (B)
+  X         skok (C)
+  A         zmiana broni (A)
+  Return    Start (start gry, wybor, dalej)
+  Spacja    poza gra jak Start
+  P         pauza
+  Esc       w grze: pytanie, drugie Esc wraca do poczatku (logo)
+            poza gra: pytanie, drugie Esc konczy gre
+  F10, Help zgloszenie bledu (nizej)
+
+Joystick:
+- "1 strzal, 2 bron, Spacja skok" albo "1 strzal, 2 skok, Spacja bron".
+  Joystick musi miec 2 przyciski (gra potrzebuje strzalu, skoku i broni).
+- Poza gra (tytul, wybor postaci) ogien dziala jak Start.
+
+Pad CD32: czerwony = strzal, niebieski = skok, zielony = bron, Play = Start,
+zolty = pauza (do zmiany w oknie ustawien).
+
+
+ZGLASZANIE BLEDOW (F10)
+-----------------------
+F10 albo Help zatrzymuje gre i zapisuje szuflade user/bugNNN w szufladzie
+gry: bugNNN.txt (wersja, Twoja Amiga, ustawienia, stan gry),
+bugNNN-screen.bmp (obraz) i bugNNN.bin (stan konsoli). Potem na Workbenchu
+otwiera sie okno programu WarpReport: Twoj e-mail (zapamietany na nastepny
+raz) i opis do 1000 znakow. "Send" wysyla zgloszenie z tymi plikami na serwer
+gier (potrzebne TCP/IP), "Exit" zamyka okno bez wysylania. Po zamknieciu okna
+gra wraca. Podaj zawsze numer wersji ("Version Contra" w Shellu).
+
+
+OPCJE DLA ZAAWANSOWANYCH
+------------------------
+Program gry (ContraNative) przyjmuje opcje w Shellu, m.in.:
+  LOG=plik       dziennik dzialania (diagnostyka)
+  SNDPRELOAD     wszystkie nagrania muzyki od razu w pamieci (ok. 120 MB);
+                 domyslnie utwor wczytywany przy pierwszym uzyciu
+
+
+PRAWA
+-----
+Contra (C) Konami, gra (C) 1994 Konami. Ten port nie zawiera kodu ani danych
+gry - tylko program, ktory uruchamia Twoj zrzut kartridza. Kod portu: GNU GPL 2
+(doc/COPYING).
