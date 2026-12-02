@@ -165,6 +165,9 @@ void md_hint_frame(md_line_state_t *ls, int vis);
 /* Szybki renderer, droga linia po linii (md/vdp_lines.inc): wynik jak md_render_frame
    (indeksy po md_render_index_lut), 320 × 224; linie >= vis tłem. */
 void md_render_frame_lines(uint8_t *out, const md_line_state_t *ls, int vis);
+void md_h32_center(uint8_t *out, int vis, uint8_t bgpen);   /* H32 na środek 320 (Amiga) */
+extern int md_render_vcol;                                 /* kolumny B szybką drogą (NOVCOL = 0) */
+extern uint32_t md_stat_vcol_frames;
 extern int md_render_nosprites;          /* 1 = bez sprite'ów (porównanie planów) – też w vdp_ref.c */
 extern uint32_t md_stat_lines_fast, md_stat_lines_slow;
 extern uint32_t md_hint_unknown, md_hint_calls;

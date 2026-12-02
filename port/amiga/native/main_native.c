@@ -653,6 +653,11 @@ static void game_render_snapshot(void)
     md_render_probe = render_probe;
     g_probe_t[6] = g_probe_t[7] = 0;
     md_render_frame_lines(g_snap_idx[w], g_ls, g_ls_vis);
+    if (!(g_ls[0].regs[12] & 0x81)) {             /* H32 (logo Konami): obraz na środek (bug002) */
+        extern int md_line_sig_ok;
+        md_h32_center(g_snap_idx[w], g_ls_vis, md_render_index_lut[g_ls[0].regs[7] & 0x3F]);
+        md_line_sig_ok = 0;
+    }
     {   extern uint32_t md_line_sig[240]; extern int md_line_sig_ok;
         g_snap_sigok[w] = md_line_sig_ok;
         if (md_line_sig_ok) memcpy(g_snap_sig[w], md_line_sig, sizeof g_snap_sig[w]); }
@@ -848,6 +853,8 @@ static ap_evt_t g_ap[AP_MAX];
 static int      g_ap_n = 0, g_ap_i = 0;
 static UBYTE    g_ap_pad[8];
 static ULONG    g_autoquit = 0;
+static int      g_ap_rel = 0;
+static ULONG    g_ap_base = 0;
 /* AUTOPOKE=tyknięcie:adres:wartość:rozmiar[,...] (hex adres/wartość) – zapis do
    RAM gry, np. numer kampanii $FF10C0 (long, 0 = Hawaii ... 8 = Casino). */
 typedef struct { ULONG f, a, v; int sz; } poke_t;
@@ -869,7 +876,7 @@ static void autopoke_parse(const char *s)
 static void autopoke_apply(void)
 {
     for (int i = 0; i < g_poke_n; i++) {
-        if (g_poke[i].f != g_tick_count || !md.ram) continue;
+        if ((g_poke[i].f && g_poke[i].f != g_tick_count) || !md.ram) continue;   /* 0 = co tyknięcie */
         ULONG o = g_poke[i].a & 0xFFFF, v = g_poke[i].v;
         if (g_poke[i].sz == 1) md.ram[o] = (UBYTE)v;
         else if (g_poke[i].sz == 2) { md.ram[o] = (UBYTE)(v >> 8); md.ram[(o + 1) & 0xFFFF] = (UBYTE)v; }
@@ -1678,12 +1685,30 @@ static void tick_frame(struct Window *w, uint8_t *pad)
     uint8_t jp[8];
     input_joy(jp);
     if (g_bug_close_req) { g_bug_close_req = 0; if (g_bug == BUG_DONE) bug_close(); }
-    while (g_ap_i < g_ap_n && g_ap[g_ap_i].f <= g_tick_count) {
+    /* AUTOPADREL (2.12.2026): czasy skryptu od pierwszego tyknięcia rozgrywki (rc_in_game) –
+       ten sam skrypt co na PC (tools/autopad/boss1.txt) niezależnie od długości menu */
+    if (g_ap_rel && !g_ap_base && rc_in_game()) g_ap_base = g_tick_count ? g_tick_count : 1;
+    if (g_ap_rel && !g_ap_base) {                 /* przed rozgrywką: A = wybór postaci, B = dalej w tekstach fabuły */
+        g_ap_pad[4] = (g_tick_count % 250) >= 125 && (g_tick_count % 250) < 129;
+        g_ap_pad[5] = (g_tick_count % 120) >= 60 && (g_tick_count % 120) < 66;
+    }
+    while (g_ap_i < g_ap_n && (!g_ap_rel || g_ap_base) && g_ap[g_ap_i].f <= g_tick_count - (g_ap_rel ? g_ap_base : 0)) {
         g_ap_pad[g_ap[g_ap_i].btn] = g_ap[g_ap_i].down;
         g_ap_i++;
     }
     if (g_autoquit && g_tick_count >= g_autoquit) g_user_quit = 1;
     if (g_poke_n) autopoke_apply();
+    if (g_ap_rel && g_tick_count % 600 == 0) {    /* AUTOPADREL: przebieg okresami po 10 s (boss: pomiar przed/po) */
+        static ULONG pv, pd, ps, pr, pn, pc;
+        ULONG dn = g_t_n - pn;
+        nlog("[okres] tick %lu gra %lu: VBlanki gry %lu, klatek obrazu %lu, pominietych %lu, render %lu us, kolumny B %lu\n",
+             (unsigned long)g_tick_count, (unsigned long)(g_ap_base ? g_tick_count - g_ap_base : 0),
+             (unsigned long)(g_vb_delivered - pv), (unsigned long)(g_frames_drawn - pd),
+             (unsigned long)(g_frames_skipped - ps),
+             (unsigned long)(dn ? (g_t_render - pr) / dn * 1000UL / 709UL : 0),
+             (unsigned long)(md_stat_vcol_frames - pc));
+        pv = g_vb_delivered; pd = g_frames_drawn; ps = g_frames_skipped; pr = g_t_render; pn = g_t_n; pc = md_stat_vcol_frames;
+    }
     /* RoboCop: komendy dźwięku GEMS z bufora w RAM-ie Z80 → mikser Pauli */
     if (g_snd_on && g_us_z80ram) snd_konami_poll((volatile UBYTE *)g_us_z80ram);   /* Contra: skrzynka Konami $1E00 */
     /* Bronie portu (użytkownik 30.11.2026): A = GUN, B = HYDRA, C = HELLFIRE.
@@ -2591,10 +2616,16 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "NOFUSED") == 0) { extern int md_render_fused; md_render_fused = 0; }
         if (strcmp(argv[i], "NOBHCACHE") == 0) { extern int md_render_bhcache; md_render_bhcache = 0; }
         if (strcmp(argv[i], "HIBIT") == 0) { extern int md_render_hibit; md_render_hibit = 1; }
+        if (strcmp(argv[i], "NOHIBIT") == 0) { extern int md_render_hibit; md_render_hibit = 0; }
+        if (strncmp(argv[i], "HIBITMIN=", 9) == 0) { extern int md_render_hibit_min; md_render_hibit_min = atoi(argv[i] + 9); }
         if (strcmp(argv[i], "NOWCACHE") == 0) { extern int md_render_wcache; md_render_wcache = 0; }
         if (strncmp(argv[i], "BAND=", 5) == 0) { extern int md_render_band; md_render_band = atoi(argv[i] + 5); }
         if (strcmp(argv[i], "NOROWMASK") == 0) { extern int md_render_rowmask; md_render_rowmask = 0; }
         if (strcmp(argv[i], "NOSPRLIMITS") == 0) { extern int md_render_spr_limits; md_render_spr_limits = 0; }
+        if (strcmp(argv[i], "AUTOPADREL") == 0) g_ap_rel = 1;
+        if (strcmp(argv[i], "NOVCOL") == 0) { extern int md_render_vcol; md_render_vcol = 0; }
+        if (strcmp(argv[i], "NOVCOLFILL2") == 0) { extern int md_render_vcolfill2; md_render_vcolfill2 = 0; }
+        if (strcmp(argv[i], "VCOLCOVER") == 0) { extern int md_render_vcolcover; md_render_vcolcover = 1; }
         if (strcmp(argv[i], "NOCHGMAP") == 0) { extern int md_render_chgmap; md_render_chgmap = 0; }
         if (strcmp(argv[i], "NOSPRLAYER") == 0) { extern int md_render_spr_layer; md_render_spr_layer = 0; }
         if (strcmp(argv[i], "NOSPRITES") == 0) { extern int md_render_nosprites; md_render_nosprites = 1; }
@@ -3389,6 +3420,8 @@ int main(int argc, char **argv)
                    (unsigned long)md_dma_fast_words, (unsigned long)(g_tick_count ? md_dma_words / g_tick_count : 0)); }
             nlog("[ct] VBlank z pętli czekania %lu, render linia po linii szybko/wzorcowo %lu/%lu\n",
                  (unsigned long)g_idle_vb, (unsigned long)md_stat_lines_fast, (unsigned long)md_stat_lines_slow);
+            nlog("[ct] klatki z przewijaniem kolumn planu B szybka droga %lu\n", (unsigned long)md_stat_vcol_frames);
+            { extern uint32_t md_stat_hibit_frames; nlog("[ct] klatki z planami wysokimi w przebiegu wspolnym (bit 7) %lu\n", (unsigned long)md_stat_hibit_frames); }
             if (g_t_sub_n)
                 nlog("[ct] droga linia po linii (us/klatkę): aktualizacja B %lu, aktualizacja A %lu, B+A linie %lu\n",
                      (unsigned long)(g_t_sub[0] / g_t_sub_n * 1000UL / 709UL), (unsigned long)(g_t_sub[1] / g_t_sub_n * 1000UL / 709UL),

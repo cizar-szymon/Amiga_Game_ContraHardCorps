@@ -24,6 +24,8 @@ Kod skopiowany z RoboCopa (`md/`, `port/pc/`, `port/amiga/native/`, `launcher/`,
 | 3.1 Amiga 2 (A4000 + Warp 7060): gra natywnie od logo do poziomu 1 z bossem, vsync 60 Hz | ✅ 1.12.2026 |
 | 3.2 Dźwięk (nagrania komend Konami, skrzynka Z80 `$1E00`) | ✅ Amiga 2: Paula, 0 przerw, muzyka wczytywana na żądanie – **odsłuch użytkownika ⏳** |
 | 4 Wydajność: render 11–12 ms, tempo logiki 96,6 %, pomijane klatki obrazu | ⏳ |
+| Zgłoszenia 0.04: bug001 boss (przewijanie kolumn B szybką drogą, 144 → 20,5 ms), bug002 logo H32 na środku | ✅ 2.12.2026 (niżej) |
+| Runda 2 bossa (render 20,5 → 16,3 ms, gra przy bossie 33–37 → ok. 42 kl./s), wydanie 0.05 | ✅ 2.12.2026 (niżej) |
 
 ## ROM
 
@@ -176,6 +178,101 @@ Następne (faza 4): renderer pasami w L1 (wszystkie przebiegi na paśmie 8–16 
 kopia – bez wielokrotnego odczytu i zapisu bufora 70 KB); stała scena pomiarowa ✅; plany wysokie tańsze (B wysoki z pamięci podręcznej z maską);
 sprite'y z limitami na linię (wierność); render do VRAM karty (PORTING_PLAN faza 4 p. 1).
 
+## Zgłoszenia do 0.04 (2.12.2026, Amiga 1 gracza: A1200 + Warp 1260, RTG 8 bit 59,9 Hz, Paula, pad CD32)
+
+Pliki z serwera gier: `reports/20261202-204335-44` (bug001) i `20261202-204450-45` (bug002). Zrzuty i zapisy
+stanu zrobione na ekranie GAME OVER / logo, nie przy bossie – scena odtworzona na PC skryptem.
+
+### bug001: pierwszy boss ok. 5 kl./s
+
+- **Dojście do bossa na PC:** `tools/autopad/gen_boss.py` (B = strzał, C = skok, prawo; góra od klatki 23100
+  na wspinaczkę) + **życia `$FFFA0C` = 3 w każdej klatce** (`US_POKE="0:FFFA0C:3:1"`; PC: klatka 0 w `US_POKE`
+  = co klatkę; `$FFA1F9` to tylko licznik na pasku). Boss (olbrzymi robot z okiem) od ok. klatki 24 700.
+  Uwaga: stary `walk` z `gen_script.py` strzelał A (= zmiana broni) i stał w miejscu.
+- **Przyczyna:** przy bossie gra włącza **R11 = $07 – przewijanie pionowe co 2 kolumny** (plan B przechyla się
+  kolumnami; VSRAM A = 0 wszędzie). Szybki renderer odsyłał każdą klatkę z R11 bit 2 do drogi wzorcowej
+  (`md_render_frame_ref`, piksel po pikselu): **144 ms na klatkę** na Amidze 1.
+- **Poprawka (`md/vdp_lines.inc`):** kolumny planu B w szybkiej drodze. Kolumna ekranu jak we wzorcu
+  (`c = ((x − (hs & 15) + 16) >> 4) − 1`, obcięte do 0..19), linia dzielona na odcinki 16 px (`vcol_segs`);
+  plan B dalej z pamięci podręcznej `s_bc` / `s_bh` – `cells_update` dostaje „wirtualne linie” (linia × różne
+  wiersze komórek kolumn), więc aktualizuje każdą widoczną komórkę; B nisko składany do bufora linii (`s_lineb`,
+  L1) i łączony z niskim A w `line_ba_fused_src`; B wysoko odcinkami (`line_bh_seg`). Gdy wszystkie kolumny
+  mają tę samą wartość – zwykła droga bez zmian. Kolumny planu A (nie występują w Contrze) – dalej wzorzec.
+  Klatki z kolumnami kopiowane na kartę w całości (podpisy linii nie znają przewinięć kolumn). `NOVCOL` = stara droga.
+- **Sprawdzenie PC** (`US_CHECK_LINES=1`, 40 000 klatek do bossa i dalej): **0 różnych pikseli** (plany i sprite'y),
+  renderów z kolumnami B szybką drogą 14 356 (porównanie rysuje każdą klatkę dwa razy: bez i ze sprite'ami).
+- **Stała scena z bossem** (`US_CTDUMP=… US_CTDUMP_FROM=26000`: 40 klatek z PC w formacie `DUMPEVERY`,
+  `ContraNative <rom> renderbench RAM:ct/bd 40 3 [CHECK]`, Amiga 1: A1200 + Warp 1260, 68060):
+
+| Wersja | Render (średnio) | Klatki z kolumnami (20) | Klatki bez kolumn (16) | CHECK |
+|---|---:|---:|---:|---|
+| 0.04 (wszystko wzorcem) | **144,0 ms** | | | |
+| kolumny B szybką drogą | 22,2 ms | 28,9 ms | 15,5 ms | 0 px |
+| + B nisko przez bufor linii i fused z A, wiersze `cells_update` bez powtórzeń | **20,5 ms** | 25,6 ms | 15,6 ms | 0 px |
+
+  Rozbicie klatki z kolumnami: aktualizacja B 2,0 ms, B+A nisko 9,3 ms, plany wysoko 10,8 ms (boss leży
+  w wysokich komórkach B: 208 linii; A wysoko 184 linie). Odczyt `s_bc` / `s_bh` w kolumnach to inny wiersz
+  bufora co 16 px – ograniczone pamięcią, jak cała droga linii.
+
+  **Runda 2** (decyzja użytkownika „przyspieszyć bossa”, 2.12.2026). Sceny z PC (`US_CTDUMP`): `bd` (boss,
+  40 klatek od 26 000; 0–19 prawie wszystkie z kolumnami), `bu` (= `bd` 24–39, bez kolumn), `la` (poziom 1,
+  autostrada, 6000–6039), `lb` (poziom 1, tunel z robotem kroczącym, 12 000–12 039). Renderbench, Amiga 1:
+
+| Zmiana | bd (40) | bd 0–19 | bu (16) | la | lb | Sprawdzenie |
+|---|---:|---:|---:|---:|---:|---|
+| punkt wyjścia (runda 1) | 20,5 ms | 25,6 | 15,6 | | | |
+| znaczniki „kolumny różne” liczone w `md_line_capture` (`pad[0]`) zamiast przeglądu VSRAM 224 linii przy renderze (przygotowanie 1,6–1,9 → 0,5 ms) | 19,7 | | | 12,5 | 13,3 | CHECK 0 px |
+| plany wysokie w przebiegu wspólnym (bit 7, `line_all_fused`) **samoczynnie od 120 linii z komórkami wysokimi** (`md_render_hibit = 2`; `HIBITMIN=`, `NOHIBIT`, `HIBIT` = zawsze); kolumny B przez bufor linii `s_lineh` | 17,7 | | 14,1 | 12,5 (zawsze: 15,2) | 10,9 | CHECK 0 px, PC 0 |
+| przebieg wspólny: B niski nie czytany pod pełną komórką niskiego A; puste komórki B wysokiego bez czytania `s_bh` | 17,7 | 23,0 | 12,5 | 12,6 (zawsze: 13,9) | 10,5 | CHECK 0 px, PC 0 |
+| kolumny: B niski i wysoki jedną pętlą po 20 odcinkach bez listy odcinków (`vcol_fill2`; `NOVCOLFILL2` = stara) | **16,2** | **19,4** | **12,5** | 12,6 | **10,5** | CHECK 0 px, PC 0 |
+| (nieudane) odcinki B pod pełnym niskim A bez odczytu (`VCOLCOVER`, 31 % odcinków) | 16,5 | 20,5 | | | | sprawdzanie komórek droższe niż odczyt – wyłączone |
+| podpisy linii także w klatkach z kolumnami (przewinięcie i wersja wiersza każdej kolumny) – kopia na kartę tylko zmienionych linii | – | – | – | – | – | PC `US_LCCHECK` 40 000 klatek (co klatkę i co 2.): 0 złych linii, kopiowane 62–64 % |
+| (nieudane) znaczniki komórek A w jednym bajcie (`s_ac_flag`) | 16,7 | | 12,7 | 12,0 | 10,6 | w szumie ±0,3 ms – wycofane |
+| maska bajtów niezerowych 3 rozkazami (`NZ7`) zamiast 13 we wszystkich nakładaniach | 15,9–16,2 | | 12,1 | 12,3 | 10,5 | CHECK 0 px (bd, la), PC 0 |
+| bufory linii kolumn przesunięte o 16 − (hs & 15): zapisy odcinków wyrównane do 16 | 16,3 | 20,1 (przed: 20,4–20,9 w tym samym przebiegu) | **12,0** | 12,6 | 10,4 | CHECK 0 px, PC 0 |
+| **0.04 dla porównania (ta sama seria)** | **144,4** | | **143,9** | **12,6** | **13,0** | (0.04: R11 bit 2 = cała klatka wzorcem, także bez różnic w kolumnach) |
+
+  PC `US_CHECK_LINES` (40 000 klatek, porównanie bez bitu 7) po każdej zmianie: 0 różnych pikseli, także
+  z `US_HIBITMIN=0` (przebieg wspólny w każdej klatce) i `US_HIBIT=0`. Wniosek z rundy 2: koszt kolumn był
+  w dużej części narzutem pętli (lista odcinków, wywołania), nie samą pamięcią.
+- **Gra na Amidze 1** (`AUTOSTART AUTOPADREL AUTOPAD=boss1.txt AUTOPOKE=0:FFFA0C:3:1`, `boss1.txt` = skrypt PC od
+  początku rozgrywki; `AUTOPADREL`: czasy od pierwszego tyknięcia z `$FFA082 = 1`, przed nim A / B co kilka
+  sekund na wybór postaci i teksty fabuły; `AUTOPOKE` z tyknięciem 0 = co tyknięcie; wiersz `[okres]` co 10 s
+  w dzienniku). Przebieg 34 000 tyknięć (9,5 min): skrypt doszedł do bossa ok. 22 000 tyknięć od początku rozgrywki
+  (jak na PC), dalej 9 okresów walki z bossem. **Przy bossie: VBlanki gry 598–601 na 600 tyknięć (logika w pełnym
+  tempie 60 Hz), pominiętych klatek obrazu 230–280 na 600 → ok. 33–37 kl./s obrazu, render średnio 13,5 ms**
+  (z klatkami bez kolumn), klatek z kolumnami B 100–160 na 10 s, wolne CPU 0–7 %. Przed bossem: 0–20 pominiętych
+  na 600, render 12,8–13,0 ms. Gracz na 0.04: ok. 5 kl./s i spowolniona gra (render wzorcem 144 ms > 16,7 ms klatki).
+  Przebiegu „przed” w grze nie powtarzałem (renderbench to samo pokazuje deterministycznie).
+
+  **Gra po rundzie 2** (ten sam skrypt, Amiga 1, trzy przebiegi po 9,5 min; wersja wydania 0.05 = ostatni):
+
+| Wersja | Boss: pominiętych / 600 | Boss: kl./s obrazu | Boss: render | Boss: wolne CPU (okresy 5 s) | Poziom 1 przed bossem: pominiętych / render |
+|---|---:|---:|---:|---:|---|
+| runda 1 | 230–280 | 33–37 | 13,5 ms | 0–7 % | 0–20 / 12,8–13,0 ms |
+| + przebieg wspólny samoczynnie, `vcol_fill2` | 166–220 | 38–43 | 12,7 ms | | 0–2 / 9,8–10,5 ms |
+| + podpisy linii kolumn, `NZ7` | 168–224 | 38–43 | 12,8 ms | | 0 / 10,0–10,1 ms |
+| **0.05** (+ wyrównane bufory linii) | **150–214** (średnio 182) | **39–45** (średnio 42) | 12,9 ms | **16–22 %** | **0 / 10,0–10,2 ms** |
+
+  We wszystkich: VBlanki gry 599–601 na 600 tyknięć (logika w pełnym tempie 60 Hz). Pomijane klatki przy bossie
+  to prawie dokładnie klatki z kolumnami B (110–180 na 10 s): render takiej klatki ok. 20 ms (bez kolumn 12 ms),
+  logika 2,5 ms, kopia na kartę 1,0 ms, mikser 0,3 ms – nie mieści się w 16,7 ms. Wolne CPU przy bossie średnio
+  ok. 20 %, bo klatki bez kolumn mieszczą się z zapasem.
+  **Koniec optymalizacji bossa w tej rundzie:** ostatnie kroki dawały po 0,3 ms (w szumie pomiaru). Pełne 60 kl./s
+  przy bossie wymaga ok. 8 ms mniej w klatce z kolumnami – dalsze możliwości (większa praca): pętla przebiegu
+  wspólnego w asemblerze, aktualizacja komórek B bez „wirtualnych linii” (2,0 ms zamiast 0,65), render tylko
+  zmienionych linii (podpisy przed renderem, sprite'y z maską linii).
+- **Logo Konami na prawdziwej Amidze** (Amiga 1, 0.05, `DUMPEVERY=3 DUMPFROM=1000`, `dump_sheet.py`): na środku.
+### bug002: logo Konami przesunięte w lewo
+
+- Logo Konami jest w **H32** (256 px; w Contrze tylko ten ekran, ok. 511 klatek). Droga wzorcowa rysuje H32 od
+  lewej krawędzi klatki 320, reszta tłem – środek logo wypadał na x ≈ 135 zamiast 160. Na konsoli obraz H32
+  wypełnia ekran tak samo jak H40 (MAME pokazuje 256 px na całą szerokość), więc środek obrazu = środek ekranu.
+- Poprawka jak w Ranger X: `md_h32_center()` (`vdp_lines.inc`) po renderze w `main_native.c` – przesunięcie
+  o 32 px, brzegi kolorem tła (logo ma białe tło, więc brzegi też białe), kopia klatki w całości.
+- Sprawdzenie (WinUAE, `DUMPEVERY=3 DUMPFROM=1000`, `dump_sheet.py`): logo na środku (przesunięte o +32 px
+  względem zrzutu bug002). PC (zrzuty BMP wzorca) zostaje 256 px od lewej – porównania bez zmian.
+
 ## Dźwięk (1.12.2026)
 
 - **Protokół Konami:** `$A8042` (d0.b = numer; przyjmuje `$01-$D9` i `$F1-$FF`) dopisuje bajt do kolejki 256 B
@@ -267,3 +364,8 @@ sprite'y z limitami na linię (wierność); render do VRAM karty (PORTING_PLAN f
   `tools/public_exclude.txt` (`tools/push_public.sh`, test bajtów ROM-u); `releases/amiga` w gicie
   (`check_release.py`: 21 plików ZIP-a takich samych w gicie). Paczka 0.04 tylko publiczna
   (`make_release.sh --no-full`) – pełna 0.04 dopiero przed RP4, bo `make_private` bierze najnowszą.
+  Pełna 0.04 zrobiona 2.12.2026 na prośbę koordynatora (zgoda użytkownika „contra: wydanie z nowym
+  oknem sterowania”): `private/ContraHardCorps-0.04-full.zip` 115 156 132 B (243 pliki, ROM +
+  219 plików dźwięków), 0.03-full do `private/old/`. Publiczny ZIP przebudowany miał tę samą zawartość
+  (inne daty) – zostaje wersja z gita (= GitHub `main` 4bfc5fa). `find_rom_bytes --git`: 0 z 302.
+  RP4 robi warphub-50.

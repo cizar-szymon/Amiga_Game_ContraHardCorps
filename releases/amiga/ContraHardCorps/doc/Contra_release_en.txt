@@ -5,6 +5,13 @@ Report bugs with F10 (or Help) in the game: it saves the game state and the
 picture and opens the report window. Give the release number ("Version
 Contra" in the Shell).
 
+0.05 (2.12.2026)
+- Faster drawing of backgrounds scrolled in columns (tilted background) and
+  of large objects in front of the sprites: the first boss runs at full game
+  speed, about 40 frames per second on an A1200 with a Warp 1260; fewer
+  skipped frames in level 1.
+- The Konami logo is centred on the screen, as on the console.
+
 0.04 (2.12.2026)
 - Settings window: each action shows its name in the game (Change weapon,
   Fire, Jump) and next to it the key or button in the chosen control mode

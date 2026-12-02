@@ -5,6 +5,13 @@ Fehler mit F10 (oder Help) im Spiel melden: speichert Spielstand und Bild und
 oeffnet das Berichtsfenster. Die Versionsnummer angeben ("Version Contra" in
 der Shell).
 
+0.05 (2.12.2026)
+- Schnelleres Zeichnen von spaltenweise gescrollten Hintergruenden (geneigter
+  Hintergrund) und grosser Objekte vor den Sprites: der erste Boss laeuft mit
+  voller Spielgeschwindigkeit, etwa 40 Bilder pro Sekunde auf einem A1200 mit
+  Warp 1260; weniger ausgelassene Bilder in Level 1.
+- Das Konami-Logo steht in der Bildschirmmitte, wie auf der Konsole.
+
 0.04 (2.12.2026)
 - Einstellungsfenster: jede Aktion mit ihrem Namen im Spiel (Waffenwechsel,
   Schuss, Sprung), daneben die Taste oder der Knopf der gewaehlten Steuerung

@@ -126,6 +126,9 @@ static inline uint32_t get32(const uint8_t *p)
 {
     return *(const u32_alias *)p;
 }
+/* Bit 0 każdego bajtu = bajt niezerowy (bajty < 128: indeksy pióra 0..68, bez przeniesienia między
+   bajtami). Zastępuje v | v>>1 | ... | v>>6 (13 rozkazów → 3; 2.12.2026). Wynik & 0x01010101 jak dotąd. */
+#define NZ7(v) ((((uint32_t)(v) + 0x7F7F7F7FUL) & 0x80808080UL) >> 7)
 
 /* Render jednej warstwy (A albo B) do wybranego bufora – wersja per-cell.
  *
@@ -166,12 +169,12 @@ ALWAYS_INLINE void cell_row_msk(uint8_t *dst, const uint8_t *row, const uint16_t
         v1 = PAIR32(t[row[2]], t[row[3]]);
     }
     if (v0) {
-        uint32_t b = v0 | (v0 >> 1) | (v0 >> 2) | (v0 >> 3) | (v0 >> 4) | (v0 >> 5) | (v0 >> 6);
+        uint32_t b = NZ7(v0);
         uint32_t m0 = (b & 0x01010101UL) * 0xFFU;
         put32(dst, (get32(dst) & ~m0) | v0);
     }
     if (v1) {
-        uint32_t b = v1 | (v1 >> 1) | (v1 >> 2) | (v1 >> 3) | (v1 >> 4) | (v1 >> 5) | (v1 >> 6);
+        uint32_t b = NZ7(v1);
         uint32_t m1 = (b & 0x01010101UL) * 0xFFU;
         put32(dst + 4, (get32(dst + 4) & ~m1) | v1);
     }
@@ -533,13 +536,13 @@ ALWAYS_INLINE void cell_row_msk_lo(uint8_t *dst, const uint8_t *row, const uint1
     if (hflip) { v0 = PAIR32(t[row[3]], t[row[2]]); v1 = PAIR32(t[row[1]], t[row[0]]); }
     else       { v0 = PAIR32(t[row[0]], t[row[1]]); v1 = PAIR32(t[row[2]], t[row[3]]); }
     if (v0) {
-        uint32_t b = v0 | (v0 >> 1) | (v0 >> 2) | (v0 >> 3) | (v0 >> 4) | (v0 >> 5) | (v0 >> 6);
+        uint32_t b = NZ7(v0);
         uint32_t d = get32(dst);
         uint32_t m0 = ((b & 0x01010101UL) & ~((d >> 7) & 0x01010101UL)) * 0xFFU;
         put32(dst, (d & ~m0) | (v0 & m0));
     }
     if (v1) {
-        uint32_t b = v1 | (v1 >> 1) | (v1 >> 2) | (v1 >> 3) | (v1 >> 4) | (v1 >> 5) | (v1 >> 6);
+        uint32_t b = NZ7(v1);
         uint32_t d = get32(dst + 4);
         uint32_t m1 = ((b & 0x01010101UL) & ~((d >> 7) & 0x01010101UL)) * 0xFFU;
         put32(dst + 4, (d & ~m1) | (v1 & m1));
@@ -1281,12 +1284,12 @@ ALWAYS_INLINE void ac_merge8(uint8_t *d, const uint8_t *s)
 {
     uint32_t v0 = get32(s), v1 = get32(s + 4);
     if (v0) {
-        uint32_t b = v0 | (v0 >> 1) | (v0 >> 2) | (v0 >> 3) | (v0 >> 4) | (v0 >> 5) | (v0 >> 6);
+        uint32_t b = NZ7(v0);
         uint32_t m = (b & 0x01010101UL) * 0xFFU;
         put32(d, (get32(d) & ~m) | v0);
     }
     if (v1) {
-        uint32_t b = v1 | (v1 >> 1) | (v1 >> 2) | (v1 >> 3) | (v1 >> 4) | (v1 >> 5) | (v1 >> 6);
+        uint32_t b = NZ7(v1);
         uint32_t m = (b & 0x01010101UL) * 0xFFU;
         put32(d + 4, (get32(d + 4) & ~m) | v1);
     }

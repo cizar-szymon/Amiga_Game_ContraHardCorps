@@ -4,6 +4,13 @@ Contra Hard Corps dla Amigi - historia wydan
 Bledy zglaszaj klawiszem F10 (albo Help) w grze: zapisuje stan gry i obraz
 i otwiera okno zgloszenia. Podaj numer wydania ("Version Contra" w Shellu).
 
+0.05 (2.12.2026)
+- Szybsze rysowanie obrazu z tlem przewijanym kolumnami (pochylone tlo)
+  i z duzymi obiektami przed sprite'ami: pierwszy boss w pelnym tempie gry,
+  okolo 40 klatek obrazu na sekunde na A1200 z Warp 1260; na poziomie 1
+  mniej pominietych klatek.
+- Logo Konami na srodku ekranu, jak na konsoli.
+
 0.04 (2.12.2026)
 - Okno startowe: przy kazdym dzialaniu jego nazwa w grze (Zmiana broni,
   Strzal, Skok), a obok klawisz albo przycisk w wybranym trybie sterowania

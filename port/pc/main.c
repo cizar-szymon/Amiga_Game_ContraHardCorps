@@ -168,12 +168,12 @@ static void checklines(uint64_t f, int vis)
         md_render_frame_lines(a, g_ls, vis);
         md_render_frame_ref(NULL, b, g_ls, vis);
         int d = 0;
-        for (int i = 0; i < 320 * vis; i++) d += a[i] != (b[i] & 63);
+        for (int i = 0; i < 320 * vis; i++) d += (a[i] & 0x7F) != (b[i] & 63);
         if (pass == 0) {
             g_cl_px += 320 * vis; g_cl_diff_planes += d; g_cl_frames++;
             if (d) { g_cl_bad++; if (g_cl_first == 0xFFFFFFFF) {
                 g_cl_first = (uint32_t)f;
-                for (int i = 0; i < 320 * vis; i++) if (a[i] != (b[i] & 63)) {
+                for (int i = 0; i < 320 * vis; i++) if ((a[i] & 0x7F) != (b[i] & 63)) {
                     printf("[checklines] klatka %llu: pierwsza różnica (%d,%d) szybki %d wzorzec %d\n", (unsigned long long)f, i % 320, i / 320, a[i], b[i]);
                     break; } } }
         } else {
@@ -182,7 +182,7 @@ static void checklines(uint64_t f, int vis)
             if (d && shown < 8) {
                 shown++;
                 int miny = 999, maxy = -1, n = 0;
-                for (int i = 0; i < 320 * vis; i++) if (a[i] != (b[i] & 63)) { int yy = i / 320; if (yy < miny) miny = yy; if (yy > maxy) maxy = yy; n++; }
+                for (int i = 0; i < 320 * vis; i++) if ((a[i] & 0x7F) != (b[i] & 63)) { int yy = i / 320; if (yy < miny) miny = yy; if (yy > maxy) maxy = yy; n++; }
                 printf("[checklines] sprite'y: klatka %llu, %d px, linie %d-%d\n", (unsigned long long)f, n, miny, maxy);
                 if (shown == 1) {
                     md_render_frame_ref(g_dbg_rgb, NULL, g_ls, vis);
@@ -429,6 +429,9 @@ static void fx_report(void)
                            (unsigned long long)g_lc_lines, (unsigned long long)g_lc_copied,
                            (unsigned long long)(g_lc_copied * 100 / g_lc_lines), (unsigned long long)g_lc_bad);
     if (g_cl_frames) printf("[checklines] klatek %u, bez sprite'ow: różnych pikseli %llu / %llu w %u klatkach (pierwsza %d); ze sprite'ami: %llu; szybkie/wzorcowe klatki %u/%u\n", g_cl_frames, (unsigned long long)g_cl_diff_planes, (unsigned long long)g_cl_px, g_cl_bad, (int)g_cl_first, (unsigned long long)g_cl_diff_spr, md_stat_lines_fast, md_stat_lines_slow);
+    if (g_cl_frames) printf("[checklines] klatki z kolumnami planu B (R11 bit 2) szybka droga: %u\n", md_stat_vcol_frames);
+    { extern uint32_t md_stat_hibit_frames; if (g_cl_frames) printf("[checklines] klatki z planami wysokimi w przebiegu wspolnym (bit 7): %u\n", md_stat_hibit_frames);
+      extern uint32_t md_stat_vcol_covered; if (g_cl_frames) printf("[checklines] odcinki kolumn B pod pelnym niskim A (bez odczytu): %u\n", md_stat_vcol_covered); }
     printf("[fx] efekty w trakcie klatki (klatek, pierwsza):");
     for (int k = 0; k < 28; k++) if (g_fx_frames[k] && !(k >= 19 && k <= 23) && k != 15)
         printf(" %s=%u@%u", nm[k], g_fx_frames[k], g_fx_first[k]);
@@ -754,6 +757,8 @@ int main(int argc, char **argv)
     md.line_cycle = line_cycle_fn;
     if (getenv("US_HINTCHECK")) md_insn_cb = hintcheck_cb;
     { extern int md_ref_nolimits; if (getenv("US_REF_NOLIMITS")) md_ref_nolimits = 1; }
+    { extern int md_render_hibit, md_render_hibit_min; if (getenv("US_HIBIT")) md_render_hibit = atoi(getenv("US_HIBIT"));
+      if (getenv("US_HIBITMIN")) md_render_hibit_min = atoi(getenv("US_HIBITMIN")); }
     g_ref_dir = getenv("US_REFSHOTS");
     if (g_ref_dir) { char c[256]; snprintf(c, sizeof c, "cmd /c \"mkdir %s 2>nul\"", g_ref_dir); int rr = system(c); (void)rr; }
     printf("[lines] model linii: %s, %d linii, %d cykli na linię\n", md.line_mode ? "tak" : "nie",
@@ -907,12 +912,30 @@ int main(int argc, char **argv)
             }
         }
         md_pad1_set(pad[0], pad[1], pad[2], pad[3], pad[4], pad[5], pad[6], pad[7]);
+        /* US_CTDUMP=przedrostek US_CTDUMP_FROM=klatka (2.12.2026): 40 kolejnych klatek w formacie
+           DUMPEVERY Amigi (<przedrostek>_NN.bin: rejestry, VSRAM, CRAM, VRAM, klatka (zera), RAM gry,
+           numer) – stała scena dla `ContraNative <rom> renderbench` na Amidze (np. boss poziomu 1). */
+        if (getenv("US_CTDUMP")) {
+            uint64_t f0 = getenv("US_CTDUMP_FROM") ? strtoull(getenv("US_CTDUMP_FROM"), NULL, 0) : 0;
+            if (f >= f0 && f < f0 + 40) {
+                char q[300]; snprintf(q, sizeof q, "%s_%02u.bin", getenv("US_CTDUMP"), (unsigned)(f - f0));
+                FILE *g = fopen(q, "wb");
+                if (g) {
+                    static const uint8_t zf[320 * 224];
+                    uint32_t t = (uint32_t)f;
+                    fwrite(md.vdp.regs, 1, 24, g); fwrite(md.vdp.vsram, 1, 0x50, g);
+                    fwrite(md.vdp.cram, 1, 0x80, g); fwrite(md.vdp.vram, 1, 0x10000, g);
+                    fwrite(zf, 1, sizeof zf, g); fwrite(md.ram, 1, 0x10000, g); fwrite(&t, 1, 4, g);
+                    fclose(g);
+                }
+            }
+        }
         for (int i = 0; i < n_pokes; i++) {
-            if (pokes[i].f != f) continue;
+            if (pokes[i].f != f && pokes[i].f != 0) continue;   /* klatka 0 = w każdej klatce (np. życia $FFA1F9) */
             if (pokes[i].sz == 1) md_write8(pokes[i].a, pokes[i].v);
             else if (pokes[i].sz == 2) md_write16(pokes[i].a, pokes[i].v);
             else md_write32(pokes[i].a, pokes[i].v);
-            printf("[poke] f=%llu $%06X = $%X (%d B)\n", (unsigned long long)f, pokes[i].a, pokes[i].v, pokes[i].sz);
+            if (pokes[i].f) printf("[poke] f=%llu $%06X = $%X (%d B)\n", (unsigned long long)f, pokes[i].a, pokes[i].v, pokes[i].sz);
         }
 
         /* Czy zrzut na tej klatce? (przed krokiem – stan po poprzedniej klatce) */

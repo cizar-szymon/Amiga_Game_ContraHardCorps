@@ -13,11 +13,15 @@
  * w kolumnach, cień/podświetlenie. Sprawdzenie: US_CHECK_LINES na PC. */
 int      md_render_nosprites = 0;   /* PC: porównanie samych planów */
 #if defined(__amigaos__) || defined(AMIGA) || defined(__AMIGA__)
-int      md_render_hibit = 0;   /* próba 1.12.2026: wolniej (12,9 vs 10,8 ms), opcja HIBIT */
+int      md_render_hibit = 2;   /* 1.12.2026 zawsze: wolniej (12,9 vs 10,8 ms); 2.12.2026: 2 = sam, gdy dużo linii wysokich (boss) */
 #else
-int      md_render_hibit = 0;
+int      md_render_hibit = 2;
 #endif
-/* md_render_hibit: 1 = plany wysokie w przebiegu 1 z bitem 7 (Amiga, CLUT 128+ = kopia) */
+int      md_render_hibit_min = 120;     /* tryb 2: linie z komórkami wysokimi (A albo B) od tylu – przebieg wspólny */
+uint32_t md_stat_hibit_frames;
+/* md_render_hibit: 1 = plany wysokie w przebiegu 1 z bitem 7 (Amiga, CLUT 128+ = kopia); 2 = tylko w klatkach
+   z co najmniej md_render_hibit_min liniami z komórkami wysokimi (boss Contry: 208 + 184 linii, 15,6 → 14,1 ms),
+   0 = nigdy. Wynik: piksele planów wysokich z bitem 7 (porównania: & 0x7F). */
 int      md_render_hnscan = 0;    /* 1 = stary przegląd całych tablic nazw (porównanie) */
 /* Renderer pasami (faza 4, 1.12.2026): wszystkie przebiegi (plany nisko, okno, sprite'y nisko,
    plany wysoko, sprite'y wysoko) na paśmie md_render_band linii, zanim przejdzie do następnego
@@ -364,16 +368,16 @@ static void line_a_cached(uint8_t *d, int y, int hs, int vs, int prio)
 }
 
 /* Jedna linia komórek wysokich planu B z s_bh (jak line_a_cached, prio 1). */
-static void line_bh_cached(uint8_t *d, int y, int hs, int vs)
+static void line_bh_seg(uint8_t *d, int y, int hs, int vs, int x0, int x1)
 {
     int wc = s_bh_wc, hc = s_bh_hc, pw = wc * 8, mx = pw - 1, my = hc * 8 - 1;
     int sy = (y + vs) & my;
     int krow = (sy >> 3) * wc;
     const uint8_t *src = s_bh + sy * pw;
-    int sx = (-hs) & mx, x = 0;
-    while (x < W) {
+    int sx = (x0 - hs) & mx, x = x0;
+    while (x < x1) {
         int tx = sx & 7, n = 8 - tx;
-        if (n > W - x) n = W - x;
+        if (n > x1 - x) n = x1 - x;
         int k = krow + (sx >> 3);
         if (!s_bh_empty[k]) {
             const uint8_t *s = src + sx;
@@ -387,19 +391,53 @@ static void line_bh_cached(uint8_t *d, int y, int hs, int vs)
         x += n; sx = (sx + n) & mx;
     }
 }
+static void line_bh_cached(uint8_t *d, int y, int hs, int vs) { line_bh_seg(d, y, hs, vs, 0, W); }
+
+/* Przewijanie pionowe co 2 kolumny (R11 bit 2) planu B – szybka droga (2.12.2026, zgłoszenie
+   bug001: pierwszy boss Contry, ok. 5 kl./s na Amidze 1, bo cała klatka szła drogą wzorcową
+   piksel po pikselu). Kolumna ekranu jak w md_render_frame_ref: c = ((x - (hs & 15) + 16) >> 4) - 1,
+   obcięte do 0..19; wartości VSRAM kolumn z md_line_state_t (line_capture kopiuje cały VSRAM
+   przy R11 bit 2). Pamięć podręczna s_bc / s_bh dalej działa: cells_update dostaje wirtualne
+   „linie” (linia × różne przewinięcia kolumn), więc aktualizuje wszystkie widoczne komórki. */
+uint32_t md_stat_vcol_frames;                     /* klatki z kolumnami B szybką drogą */
+int      md_render_vcol = 1;                      /* 0 = takie klatki drogą wzorcową (NOVCOL) */
+int      md_render_vcolfill2 = 1;                 /* 0 = stare wypełnianie odcinkami (NOVCOLFILL2, porównanie) */
+static inline int vcol_vs(const md_line_state_t *s, int c, int off)
+{
+    return ((s->vsram[c * 4 + off] << 8) | s->vsram[c * 4 + off + 1]) & 0x3FF;
+}
+static int vcol_varies(const md_line_state_t *ls, int vis, int off)
+{
+    int bit = off ? 2 : 1;                          /* znaczniki z md_line_capture (pad[0]) */
+    for (int y = 0; y < vis; y++) if (ls[y].pad[0] & bit) return 1;
+    return 0;
+}
+/* Odcinki linii o jednej kolumnie przewijania: x0[i]..x0[i+1], kolumna col[i]. */
+static int vcol_segs(int hs, int *xs, int *col)
+{
+    int f = hs & 15, n = 0, x = 0;
+    while (x < W) {
+        int raw = ((x - f + 16) >> 4) - 1, nx = f + 16 * (raw + 1);
+        int c = raw < 0 ? 0 : raw > 19 ? 19 : raw;
+        if (nx > W) nx = W;
+        xs[n] = x; col[n] = c; n++;
+        x = nx;
+    }
+    xs[n] = W;
+    return n;
+}
 
 /* Plan B (pamięć podręczna, nieprzezroczysty) i niski plan A w jednym przebiegu linii:
    każdy piksel bufora zapisany raz, bez odczytu bufora. Odcinki według komórek A. */
 uint32_t md_stat_fused_lines;
 int      md_render_fused = 1;                     /* opcja NOFUSED */
-static void line_ba_fused(uint8_t *d, int y, int hsa, int vsa, int hsb, int vsb)
+static void line_ba_fused_src(uint8_t *d, int y, int hsa, int vsa, const uint8_t *srcb, int sxb0, int pwb)
 {
     int wca = s_ac_wc, pwa = wca * 8, mxa = pwa - 1, mya = s_ac_hc * 8 - 1;
-    int pwb = s_bc_wc * 8, mxb = pwb - 1, myb = s_bc_hc * 8 - 1;
+    int mxb = pwb - 1;
     int sya = (y + vsa) & mya, krow = (sya >> 3) * wca;
     const uint8_t *srca = s_ac + sya * pwa;
-    const uint8_t *srcb = s_bc + ((y + vsb) & myb) * pwb;
-    int sxa = (-hsa) & mxa, sxb0 = (-hsb) & mxb;
+    int sxa = (-hsa) & mxa;
     int x = 0;
     md_stat_fused_lines++;
     while (x < W) {
@@ -419,9 +457,9 @@ static void line_ba_fused(uint8_t *d, int y, int hsa, int vsa, int hsb, int vsb)
             } else {
                 const uint8_t *sa = srca + sxa;
                 uint32_t v0 = get32(sa), v1 = get32(sa + 4), b0 = get32(sb), b1 = get32(sb + 4);
-                if (v0) { uint32_t m = v0 | (v0 >> 1) | (v0 >> 2) | (v0 >> 3) | (v0 >> 4) | (v0 >> 5) | (v0 >> 6);
+                if (v0) { uint32_t m = NZ7(v0);
                           m = (m & 0x01010101UL) * 0xFFU; b0 = (b0 & ~m) | v0; }
-                if (v1) { uint32_t m = v1 | (v1 >> 1) | (v1 >> 2) | (v1 >> 3) | (v1 >> 4) | (v1 >> 5) | (v1 >> 6);
+                if (v1) { uint32_t m = NZ7(v1);
                           m = (m & 0x01010101UL) * 0xFFU; b1 = (b1 & ~m) | v1; }
                 put32(d + x, b0); put32(d + x + 4, b1);
             }
@@ -434,22 +472,110 @@ static void line_ba_fused(uint8_t *d, int y, int hsa, int vsa, int hsb, int vsb)
         x += n; sxa = (sxa + n) & mxa;
     }
 }
+static void line_ba_fused(uint8_t *d, int y, int hsa, int vsa, int hsb, int vsb)
+{
+    int pwb = s_bc_wc * 8, mxb = pwb - 1, myb = s_bc_hc * 8 - 1;
+    line_ba_fused_src(d, y, hsa, vsa, s_bc + ((y + vsb) & myb) * pwb, (-hsb) & mxb, pwb);
+}
+/* Linia planu B z s_bc z przewinięciem kolumn do bufora linii (L1); potem line_ba_fused_src
+   z tym buforem jako źródłem B (pwb = 1024: bez zawijania, x < 320). Odcinki 16 px zaczynają
+   się na granicy komórki źródła (x0 - hs = wielokrotność 16), poza pierwszym i ostatnim. */
+static uint8_t s_lineb[1024], s_lineh[1024];
+/* Bufory linii dla vcol_fill2 przesunięte o 16 − (hs & 15): odcinki 16 px zapisywane pod adresy
+   wyrównane do 16 (68060: bez rozbijania zapisu długiego słowa na dwa). */
+static uint8_t s_lbufb_raw[1024 + 48], s_lbufh_raw[1024 + 48];   /* wyrównanie do 16 ręcznie (hunki Amigi: najwyżej 8) */
+#define s_lbufb ((uint8_t *)(((uintptr_t)s_lbufb_raw + 15) & ~(uintptr_t)15))
+#define s_lbufh ((uint8_t *)(((uintptr_t)s_lbufh_raw + 15) & ~(uintptr_t)15))
+static void vcol_fill(uint8_t *dst, const uint8_t *base, const uint8_t *empty, const md_line_state_t *s, int y, int hs)
+{
+    int pw = s_bc_wc * 8, mx = pw - 1, my = s_bc_hc * 8 - 1;
+    int xs[24], col[24], ns = vcol_segs(hs, xs, col);
+    for (int i = 0; i < ns; i++) {
+        int x0 = xs[i], n = xs[i + 1] - x0;
+        int sy = (y + vcol_vs(s, col[i], 2)) & my;
+        const uint8_t *row = base + sy * pw;
+        int sx = (x0 - hs) & mx;
+        if (n == 16 && sx + 16 <= pw) {
+            if (empty) {                              /* s_bh: puste komórki bez czytania pikseli (zera) */
+                const uint8_t *e = empty + (sy >> 3) * s_bc_wc + (sx >> 3);
+                if (e[0] && e[1]) { put32(dst + x0, 0); put32(dst + x0 + 4, 0); put32(dst + x0 + 8, 0); put32(dst + x0 + 12, 0); continue; }
+            }
+            const uint8_t *q = row + sx;
+            put32(dst + x0, get32(q)); put32(dst + x0 + 4, get32(q + 4));
+            put32(dst + x0 + 8, get32(q + 8)); put32(dst + x0 + 12, get32(q + 12));
+        } else
+            for (int k = 0; k < n; k++) dst[x0 + k] = row[(sx + k) & mx];
+    }
+}
+
+/* Szybsza wersja dla przebiegu wspólnego (2.12.2026): B niski i (doh) B wysoki naraz, bez
+   listy odcinków. Odcinek j (j = 0..19) zaczyna się w x = (hs & 15) + 16 j i ma kolumnę j; przed nim
+   (x < hs & 15) kolumna 0. Źródło pełnego odcinka: sx = 16 j − (hs & ~15) – wielokrotność 16, bez
+   zawijania w środku. B wysoki: komórki puste (s_bh_empty) zerami bez czytania s_bh.
+   Zwraca 1, gdy w linii jest komórka wysoka B (hn_b) – wtedy s_lineh ważny. */
+static inline int ac_lowfull(int k) { return !s_ac_empty[k] && s_ac_full[k] && !(s_ac_ent[k] >> 15); }
+int md_render_vcolcover = 0;                      /* 1 = odcinki B pod pełnym niskim A bez odczytu (VCOLCOVER): wolniej, bd 0–19 19,5 → 20,5 ms */
+uint32_t md_stat_vcol_covered;
+static int vcol_fill2(const md_line_state_t *s, int y, int hs, int bhigh, const uint8_t *hn, int ahs, int avs,
+                      uint8_t *lb, uint8_t *lh)
+{
+    int pw = s_bc_wc * 8, mx = pw - 1, my = s_bc_hc * 8 - 1, wc = s_bc_wc;
+    int f = hs & 15, hb = hs & ~15;
+    const uint8_t *v = s->vsram;
+    int doh = 0;
+    if (bhigh)
+        for (int c = 0; c < 20 && !doh; c++) doh = hn[((y + (((v[c * 4 + 2] << 8) | v[c * 4 + 3]) & 0x3FF)) & my) >> 3];
+    if (f) {                                          /* początek linii: kolumna 0 */
+        int sy = (y + (((v[2] << 8) | v[3]) & 0x3FF)) & my, sx = (-hs) & mx;
+        const uint8_t *rb = s_bc + sy * pw, *rh = s_bh + sy * pw;
+        for (int k = 0; k < f; k++) { lb[k] = rb[(sx + k) & mx]; if (doh) lh[k] = rh[(sx + k) & mx]; }
+    }
+    for (int j = 0; j < 20; j++) {
+        int x0 = f + 16 * j;
+        if (x0 >= W) break;
+        int sy = (y + (((v[j * 4 + 2] << 8) | v[j * 4 + 3]) & 0x3FF)) & my;
+        int sx = (16 * j - hb) & mx;
+        const uint8_t *qb = s_bc + sy * pw + sx;
+        uint8_t *db = lb + x0, *dh = lh + x0;
+        if (x0 + 16 <= W) {
+            /* odcinek pod pełnymi komórkami niskiego A: przebieg wspólny nie czyta tu B niskiego */
+            int cov = 0;
+            if (ahs >= 0) {
+                int pwa = s_ac_wc * 8, mxa = pwa - 1, krow = (((y + avs) & (s_ac_hc * 8 - 1)) >> 3) * s_ac_wc;
+                int a0 = (x0 - ahs) & mxa, c0 = a0 >> 3, c1 = ((a0 + 15) & mxa) >> 3, cm = ((a0 + 8) & mxa) >> 3;
+                cov = ac_lowfull(krow + c0) && ac_lowfull(krow + cm) && ac_lowfull(krow + c1);
+            }
+            if (cov) md_stat_vcol_covered++;
+            else { put32(db, get32(qb)); put32(db + 4, get32(qb + 4)); put32(db + 8, get32(qb + 8)); put32(db + 12, get32(qb + 12)); }
+            if (doh) {
+                const uint8_t *e = s_bh_empty + (sy >> 3) * wc + (sx >> 3);
+                if (e[0] && e[1]) { put32(dh, 0); put32(dh + 4, 0); put32(dh + 8, 0); put32(dh + 12, 0); }
+                else {
+                    const uint8_t *qh = s_bh + sy * pw + sx;
+                    put32(dh, get32(qh)); put32(dh + 4, get32(qh + 4)); put32(dh + 8, get32(qh + 8)); put32(dh + 12, get32(qh + 12));
+                }
+            }
+        } else {
+            const uint8_t *qh = s_bh + sy * pw + sx;
+            for (int k = 0; k < W - x0; k++) { db[k] = qb[k]; if (doh) dh[k] = qh[k]; }
+        }
+    }
+    return doh;
+}
 
 /* Cała linia planów w jednym przebiegu (md_render_hibit, faza 4 Contry 1.12.2026):
    B (s_bc, nieprzezroczysty), A niski, B wysoki (s_bh, 0 = brak), A wysoki – piksele planów
    wysokich z bitem 7 (niskie sprite'y ich nie zasłaniają, ekran CLUT ma kolory 128+ jak 0+).
    Zastępuje line_ba_fused + przebieg 2 dla linii poza oknem. bhl = linia ma komórki B wysokie. */
 uint32_t md_stat_allfused_lines;
-static void line_all_fused(uint8_t *d, int y, int hsa, int vsa, int hsb, int vsb, int bhl)
+static void line_all_fused_src(uint8_t *d, int y, int hsa, int vsa, const uint8_t *srcb, const uint8_t *srch,
+                               int sxb0, int pwb, int bhl, const uint8_t *erow)
 {
     int wca = s_ac_wc, pwa = wca * 8, mxa = pwa - 1, mya = s_ac_hc * 8 - 1;
-    int pwb = s_bc_wc * 8, mxb = pwb - 1, myb = s_bc_hc * 8 - 1;
+    int mxb = pwb - 1;
     int sya = (y + vsa) & mya, krow = (sya >> 3) * wca;
     const uint8_t *srca = s_ac + sya * pwa;
-    int syb = (y + vsb) & myb;
-    const uint8_t *srcb = s_bc + syb * pwb;
-    const uint8_t *srch = s_bh + syb * pwb;
-    int sxa = (-hsa) & mxa, sxb0 = (-hsb) & mxb;
+    int sxa = (-hsa) & mxa;
     int x = 0;
     md_stat_allfused_lines++;
     while (x < W) {
@@ -463,31 +589,33 @@ static void line_all_fused(uint8_t *d, int y, int hsa, int vsa, int hsb, int vsb
             if (a_hi && s_ac_full[k]) {
                 put32(d + x, get32(sa) | 0x80808080UL); put32(d + x + 4, get32(sa + 4) | 0x80808080UL);
             } else {
-                const uint8_t *sb = srcb + pb;
-                uint32_t b0 = get32(sb), b1 = get32(sb + 4);
-                if (a_ne && !a_hi) {
-                    uint32_t v0 = get32(sa), v1 = get32(sa + 4);
-                    if (s_ac_full[k]) { b0 = v0; b1 = v1; }
-                    else {
-                        if (v0) { uint32_t m = v0 | (v0 >> 1) | (v0 >> 2) | (v0 >> 3) | (v0 >> 4) | (v0 >> 5) | (v0 >> 6);
+                uint32_t b0, b1;
+                if (a_ne && !a_hi && s_ac_full[k]) { b0 = get32(sa); b1 = get32(sa + 4); }   /* B niski zakryty: bez odczytu */
+                else {
+                    const uint8_t *sb = srcb + pb;
+                    b0 = get32(sb); b1 = get32(sb + 4);
+                    if (a_ne && !a_hi) {
+                        uint32_t v0 = get32(sa), v1 = get32(sa + 4);
+                        if (v0) { uint32_t m = NZ7(v0);
                                   m = (m & 0x01010101UL) * 0xFFU; b0 = (b0 & ~m) | v0; }
-                        if (v1) { uint32_t m = v1 | (v1 >> 1) | (v1 >> 2) | (v1 >> 3) | (v1 >> 4) | (v1 >> 5) | (v1 >> 6);
+                        if (v1) { uint32_t m = NZ7(v1);
                                   m = (m & 0x01010101UL) * 0xFFU; b1 = (b1 & ~m) | v1; }
                     }
                 }
-                if (bhl) {
+                /* B wysoki: komórki puste (s_bh_empty) bez odczytu s_bh; erow = NULL dla bufora linii */
+                if (bhl && !(erow && erow[pb >> 3] && erow[((pb + 7) & mxb) >> 3])) {
                     const uint8_t *sh = srch + pb;
                     uint32_t h0 = get32(sh), h1 = get32(sh + 4);
-                    if (h0) { uint32_t m = h0 | (h0 >> 1) | (h0 >> 2) | (h0 >> 3) | (h0 >> 4) | (h0 >> 5) | (h0 >> 6);
+                    if (h0) { uint32_t m = NZ7(h0);
                               m = (m & 0x01010101UL) * 0xFFU; b0 = (b0 & ~m) | h0 | (m & 0x80808080UL); }
-                    if (h1) { uint32_t m = h1 | (h1 >> 1) | (h1 >> 2) | (h1 >> 3) | (h1 >> 4) | (h1 >> 5) | (h1 >> 6);
+                    if (h1) { uint32_t m = NZ7(h1);
                               m = (m & 0x01010101UL) * 0xFFU; b1 = (b1 & ~m) | h1 | (m & 0x80808080UL); }
                 }
                 if (a_hi) {
                     uint32_t v0 = get32(sa), v1 = get32(sa + 4);
-                    if (v0) { uint32_t m = v0 | (v0 >> 1) | (v0 >> 2) | (v0 >> 3) | (v0 >> 4) | (v0 >> 5) | (v0 >> 6);
+                    if (v0) { uint32_t m = NZ7(v0);
                               m = (m & 0x01010101UL) * 0xFFU; b0 = (b0 & ~m) | v0 | (m & 0x80808080UL); }
-                    if (v1) { uint32_t m = v1 | (v1 >> 1) | (v1 >> 2) | (v1 >> 3) | (v1 >> 4) | (v1 >> 5) | (v1 >> 6);
+                    if (v1) { uint32_t m = NZ7(v1);
                               m = (m & 0x01010101UL) * 0xFFU; b1 = (b1 & ~m) | v1 | (m & 0x80808080UL); }
                 }
                 put32(d + x, b0); put32(d + x + 4, b1);
@@ -504,6 +632,14 @@ static void line_all_fused(uint8_t *d, int y, int hsa, int vsa, int hsb, int vsb
         }
         x += n; sxa = (sxa + n) & mxa;
     }
+}
+
+static void line_all_fused(uint8_t *d, int y, int hsa, int vsa, int hsb, int vsb, int bhl)
+{
+    int pwb = s_bc_wc * 8, mxb = pwb - 1, myb = s_bc_hc * 8 - 1;
+    int syb = (y + vsb) & myb;
+    line_all_fused_src(d, y, hsa, vsa, s_bc + syb * pwb, s_bh + syb * pwb, (-hsb) & mxb, pwb, bhl,
+                       s_bh_empty + (syb >> 3) * s_bh_wc);
 }
 
 /* Komórki wysokie jednej linii z listy kolumn wiersza (przycięte do ekranu, z zawinięciem). */
@@ -547,8 +683,13 @@ void md_render_frame_lines(uint8_t *out, const md_line_state_t *ls, int vis)
     md_line_sig_ok = 0;
     if (vis > H) vis = H;
     const uint8_t *r = ls[0].regs;
-    if (!lines_struct_same(ls, vis) || !(r[12] & 0x81) || (r[11] & 4) || (r[12] & 8) || !(r[1] & 0x40)) {
+    if (!lines_struct_same(ls, vis) || !(r[12] & 0x81) || (r[12] & 8) || !(r[1] & 0x40)) {
         lines_slow(out, ls, vis); return;
+    }
+    int vcolb = 0;                                  /* plan B: przewijanie pionowe różne w kolumnach */
+    if (r[11] & 4) {
+        if (!md_render_vcol || vcol_varies(ls, vis, 0)) { lines_slow(out, ls, vis); return; }   /* kolumny A: wzorzec */
+        vcolb = vcol_varies(ls, vis, 2);
     }
     /* rejestry struktury z linii 0 do md.vdp na czas rysowania (win_*, plane_size, sprite'y) */
     uint8_t keep_regs[24];
@@ -585,7 +726,24 @@ void md_render_frame_lines(uint8_t *out, const md_line_state_t *ls, int vis)
     md_dbg_wc = wc; md_dbg_hc = hc; md_dbg_hrows_a = md_dbg_hrows_b = md_dbg_hl_a = md_dbg_hl_b = 0;
     int pw = wc * 8, mx = pw - 1, my = hc * 8 - 1;
     if (md_render_chgmap) s_pm_id++; else s_chg_ok = 0;
-    int cached = md_render_bcache && bc_update_lines(nt_b, hsb, vsb, vis, &b_high, hn_b);
+    int cached;
+    if (vcolb) {
+        /* wirtualne linie: i + vv[i] = y + przewinięcie kolumny (różne wartości w linii) */
+        static int16_t vh[H * 20], vv[H * 20];
+        int nv = 0;
+        for (int y = 0; y < vis; y++) {
+            int prev = -1, myb = hc * 8 - 1;
+            for (int c = 0; c < 20; c++) {
+                int v = vcol_vs(&ls[y], c, 2), rr = ((y + v) & myb) >> 3;
+                if (rr == prev) continue;               /* ta sama para (wiersz, c0) – cells_update ją pominie */
+                prev = rr;
+                vh[nv] = hsb[y]; vv[nv] = (int16_t)(v + y - nv); nv++;
+            }
+        }
+        cached = md_render_bcache && bc_update_lines(nt_b, vh, vv, nv, &b_high, hn_b);
+        md_stat_vcol_frames++;
+    } else
+        cached = md_render_bcache && bc_update_lines(nt_b, hsb, vsb, vis, &b_high, hn_b);
     PROBE(6);
     static uint8_t inwin[H];
     for (int y = 0; y < vis; y++) inwin[y] = (uint8_t)((r[18] & 0x80) ? (y >= wpos) : (y < wpos));
@@ -604,8 +762,16 @@ void md_render_frame_lines(uint8_t *out, const md_line_state_t *ls, int vis)
     s_chg_ok = md_render_chgmap;                    /* następny render może korzystać z masek */
     memset(md_tile_dirty, 0, sizeof md_tile_dirty);  /* zmiany do tej chwili już uwzględnione */
     PROBE(7);
-    int fused = cached && a_cached && md_render_fused;
-    int allf = fused && bh && md_render_hibit;      /* plany wysokie też w przebiegu 1 (bit 7) */
+    int fusable = cached && a_cached && md_render_fused;
+    int fused = fusable && !vcolb;
+    int allf = fusable && bh && md_render_hibit;    /* plany wysokie też w przebiegu 1 (bit 7) */
+    if (allf && md_render_hibit == 2) {
+        int nh = 0;
+        for (int y = 0; y < vis; y++)
+            if (!inwin[y] && ((b_high && hn_b[((y + vsb[y]) & my) >> 3]) || hn_a[((y + vsa[y]) & my) >> 3])) nh++;
+        allf = nh >= md_render_hibit_min;
+    }
+    if (allf) md_stat_hibit_frames++;
     int band = md_render_band > 0 ? md_render_band : vis;
     if (md_render_band > 0 && !md_render_nosprites) {
         uint32_t sat = ((uint32_t)(md.vdp.regs[5] & 0x7F)) << 9;
@@ -615,8 +781,37 @@ void md_render_frame_lines(uint8_t *out, const md_line_state_t *ls, int vis)
     int ye = yb + band < vis ? yb + band : vis;
     for (int y = yb; y < ye; y++) {
         uint8_t *d = out + y * W;
-        if (allf && !inwin[y]) line_all_fused(d, y, hsa[y], vsa[y], hsb[y], vsb[y], b_high && hn_b[((y + vsb[y]) & my) >> 3]);
+        if (allf && !inwin[y] && vcolb) {
+            uint8_t *lb = s_lineb, *lh = s_lineh;
+            if (md_render_vcolfill2) { lb = s_lbufb + 16 - (hsb[y] & 15); lh = s_lbufh + 16 - (hsb[y] & 15); }
+            int bhl = md_render_vcolfill2 ? vcol_fill2(&ls[y], y, hsb[y], b_high, hn_b, md_render_vcolcover ? hsa[y] : -1, vsa[y], lb, lh) : 0;
+            if (!md_render_vcolfill2) {
+                if (b_high) {
+                    int xs[24], col[24], ns = vcol_segs(hsb[y], xs, col);
+                    for (int i = 0; i < ns && !bhl; i++) bhl = hn_b[((y + vcol_vs(&ls[y], col[i], 2)) & my) >> 3];
+                }
+                vcol_fill(s_lineb, s_bc, NULL, &ls[y], y, hsb[y]);
+                if (bhl) vcol_fill(s_lineh, s_bh, s_bh_empty, &ls[y], y, hsb[y]);
+            }
+            line_all_fused_src(d, y, hsa[y], vsa[y], lb, lh, 0, 1024, bhl, NULL);
+        }
+        else if (allf && !inwin[y]) line_all_fused(d, y, hsa[y], vsa[y], hsb[y], vsb[y], b_high && hn_b[((y + vsb[y]) & my) >> 3]);
         else if (fused && !inwin[y]) line_ba_fused(d, y, hsa[y], vsa[y], hsb[y], vsb[y]);
+        else if (vcolb && fusable && !inwin[y]) {
+            uint8_t *lb = s_lineb;
+            if (md_render_vcolfill2) { lb = s_lbufb + 16 - (hsb[y] & 15); vcol_fill2(&ls[y], y, hsb[y], 0, hn_b, md_render_vcolcover ? hsa[y] : -1, vsa[y], lb, s_lbufh); }
+            else vcol_fill(s_lineb, s_bc, NULL, &ls[y], y, hsb[y]);
+            line_ba_fused_src(d, y, hsa[y], vsa[y], lb, 0, 1024);
+        }
+        else if (vcolb) {
+            int xs[24], col[24], ns = vcol_segs(hsb[y], xs, col);
+            if (!cached) memset(d, bg, W);
+            for (int i = 0; i < ns; i++) {
+                int v = vcol_vs(&ls[y], col[i], 2);
+                if (cached) bc_copy_span(d, s_bc + ((y + v) & my) * pw, pw, (-hsb[y]) & mx, xs[i], xs[i + 1]);
+                else line_plane(d, vram, nt_b, wc, hc, hsb[y], v, y, 0, xs[i], xs[i + 1]);
+            }
+        }
         else if (cached) {
             const uint8_t *src = s_bc + ((y + vsb[y]) & my) * pw;
             int sx0 = (-hsb[y]) & mx, first = pw - sx0;
@@ -632,7 +827,7 @@ void md_render_frame_lines(uint8_t *out, const md_line_state_t *ls, int vis)
     for (int y = yb; y < ye; y++) {
         uint8_t *d = out + y * W;
         if (inwin[y])      { if (wcached) line_window_cached(d, y, 0); else line_window(d, vram, y, 0); }
-        else if (fused)    continue;                 /* A niski już w line_ba_fused */
+        else if (fusable)  continue;                 /* A niski już w line_ba_fused(_src) / line_all_fused */
         else if (a_cached) line_a_cached(d, y, hsa[y], vsa[y], 0);
         else               line_plane(d, vram, nt_a, wc, hc, hsa[y], vsa[y], y, 0, 0, W);
     }
@@ -646,7 +841,18 @@ void md_render_frame_lines(uint8_t *out, const md_line_state_t *ls, int vis)
         uint8_t *d = out + y * W;
         if (allf && !inwin[y]) continue;            /* plany wysokie już w line_all_fused */
         /* (lista komórek wysokich na komórkę była wolniejsza: 4,5 → 6,5 ms, Amiga 2) */
-        if (b_high && hn_b[((y + vsb[y]) & my) >> 3]) {
+        if (vcolb) {
+            if (b_high) {
+                int xs[24], col[24], ns = vcol_segs(hsb[y], xs, col);
+                for (int i = 0; i < ns; i++) {
+                    int v = vcol_vs(&ls[y], col[i], 2);
+                    if (!hn_b[((y + v) & my) >> 3]) continue;
+                    if (bh) line_bh_seg(d, y, hsb[y], v, xs[i], xs[i + 1]);
+                    else    line_plane(d, vram, nt_b, wc, hc, hsb[y], v, y, 1, xs[i], xs[i + 1]);
+                }
+            }
+        }
+        else if (b_high && hn_b[((y + vsb[y]) & my) >> 3]) {
             md_dbg_hl_b++;
             if (bh) line_bh_cached(d, y, hsb[y], vsb[y]);
             else    line_plane(d, vram, nt_b, wc, hc, hsb[y], vsb[y], y, 1, 0, W);
@@ -665,10 +871,19 @@ void md_render_frame_lines(uint8_t *out, const md_line_state_t *ls, int vis)
     if (vis < H) memset(out + vis * W, bg, (size_t)(H - vis) * W);
     {   /* podpisy linii: wszystko, od czego zależy piksel linii w tej drodze */
         uint32_t g = s_sig_gen * 0x9E3779B1UL ^ s_tab_gen * 0x85EBCA6BUL ^ (uint32_t)bg ^ ((uint32_t)vis << 24)
-                   ^ (uint32_t)(md_render_nosprites ? 0x5A5A5A5AUL : 0);
+                   ^ (uint32_t)(md_render_nosprites ? 0x5A5A5A5AUL : 0) ^ (uint32_t)(allf ? 0x3C6EF372UL : 0);
         for (int y = 0; y < vis; y++) {
             uint32_t h = g ^ ((uint32_t)hsb[y] << 16 | (uint16_t)vsb[y]) * 0xC2B2AE35UL;
             h += s_rowver[0][(((y + vsb[y]) & my) >> 3) & 127] * 0x27D4EB2FUL;
+            if (vcolb) {                            /* kolumny B: przewinięcie i wersja wiersza każdej kolumny */
+                const uint8_t *v = ls[y].vsram;
+                for (int c = 0; c < 20; c++) {
+                    uint32_t vv = (uint32_t)(((v[c * 4 + 2] << 8) | v[c * 4 + 3]) & 0x3FF);
+                    uint32_t t = (vv + (uint32_t)c * 0x400U) * 0x9E3779B1UL
+                               + s_rowver[0][(((y + (int)vv) & my) >> 3) & 127] * 0x85EBCA77UL;
+                    t ^= t >> 15; h += t * (uint32_t)(2 * c + 1);
+                }
+            }
             if (inwin[y]) h += 0x1000193UL * (s_wrowver[(y >> 3) & 31] + 1) + 0x5bd1e995UL;
             else {
                 h ^= ((uint32_t)hsa[y] << 16 | (uint16_t)vsa[y]) * 0x165667B1UL;
@@ -685,11 +900,24 @@ void md_render_frame_lines(uint8_t *out, const md_line_state_t *ls, int vis)
             md_dbg_sigparts[y][7] = (uint32_t)(((y + vsb[y]) & my) >> 3) | ((uint32_t)(((y + vsa[y]) & my) >> 3) << 8);
         }
         for (int y = vis; y < H; y++) md_line_sig[y] = g ^ 0x7F4A7C15UL;
-        md_line_sig_ok = 1;
+        md_line_sig_ok = 1;                         /* kolumny B: w podpisie przewinięcie i wiersz każdej kolumny */
     }
     md_dbg_bhigh = b_high;
     for (int cy = 0; cy < hc; cy++) { md_dbg_hrows_a += hn_a[cy] != 0; md_dbg_hrows_b += hn_b[cy] != 0; }
     if (md_render_band > 0) { PROBE(1); PROBE(2); PROBE(3); PROBE(4); }
     PROBE(5);
     memcpy(md.vdp.regs, keep_regs, 24);
+}
+
+/* Obraz H32 (256 pikseli od lewej) na środek klatki 320 – na ekranie Amigi, brzegi tłem
+   (jak Ranger X, 2.12.2026; zgłoszenie bug002: logo Konami przesunięte w lewo). Na konsoli
+   obraz H32 wypełnia ekran telewizora tak samo jak H40, więc środek obrazu = środek ekranu. */
+void md_h32_center(uint8_t *out, int vis, uint8_t bgpen)
+{
+    for (int y = 0; y < vis; y++) {
+        uint8_t *d = out + y * W;
+        memmove(d + 32, d, 256);
+        memset(d, bgpen, 32);
+        memset(d + 288, bgpen, 32);
+    }
 }
