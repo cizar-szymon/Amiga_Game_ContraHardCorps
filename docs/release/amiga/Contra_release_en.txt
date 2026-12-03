@@ -5,6 +5,12 @@ Report bugs with F10 (or Help) in the game: it saves the game state and the
 picture and opens the report window. Give the release number ("Version
 Contra" in the Shell).
 
+0.06 (3.12.2026)
+- The picture is centred with black bars above and below when the card
+  gives a 320x240 screen.
+- The game starts like the console after power-on (full chip set-up).
+- Sounds at the pitch and speed of the original (full package).
+
 0.05 (2.12.2026)
 - Faster drawing of backgrounds scrolled in columns (tilted background) and
   of large objects in front of the sprites: the first boss runs at full game

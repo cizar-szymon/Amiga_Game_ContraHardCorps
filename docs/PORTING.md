@@ -273,6 +273,23 @@ stanu zrobione na ekranie GAME OVER / logo, nie przy bossie – scena odtworzona
 - Sprawdzenie (WinUAE, `DUMPEVERY=3 DUMPFROM=1000`, `dump_sheet.py`): logo na środku (przesunięte o +32 px
   względem zrzutu bug002). PC (zrzuty BMP wzorca) zostaje 256 px od lewej – porównania bez zmian.
 
+## Wspólne poprawki portów MD (3.12.2026, z BattleTech / SoR2; `MegaDrive_PORTING.md` rozdz. 8)
+
+| Punkt | Dotyczy Contry? | Co zrobione |
+|---|---|---|
+| 1. `bus_fast.c` `is_md_io()` – adres maskowany do 24 bitów (Fast RAM `$42xxxxxx` brany za port Z80/YM/VDP) | tak (ten sam kod) | pierwsza linia: górny bajt adresu `$00` albo `$FF`, inaczej to pamięć (BattleTech 9a8a0cb) |
+| 2. Ekran RTG wyższy niż 224 linie | tak – Amiga 1 daje tryb „csgfx:320x240 8bit” (16 linii pod obrazem spoza bitmapy) | wysokość ekranu i okna z `DTAG_DIMS` trybu (224 < h ≤ 256), obraz na środku (`g_scr_y0`), pasy piórem 255 (czarne) w `blit_move16` (także przy kopii tylko zmienionych linii i `LCVERIFY`) i `WriteChunkyPixels`. H32 (logo) już wyśrodkowane w buforze 320 |
+| 3. Rejestry sterujące portów `$A10008–$A1000D` | tak – kod startowy `$200: tst.l $A10008 / tst.w $A1000C` (było `$FF` → zawsze ścieżka resetu `$28C`) i `$34C: btst #6,$A1000D` | `$A10009/B/D` = ostatnio zapisana wartość (po włączeniu 0), `$A10008/A/C` = 0 (BattleTech d5c9c5d). PC: RAM przy MAME 0.289 (`genesis`, bez wejść) bliżej niż przed zmianą (klatka 2500: 242 różnych bajtów zamiast 416, reszta to fazy animacji); ustawienia po starcie gry takie same jak przed zmianą (życia `$FFFA0C` = 3, `$FFFA00–1F` bajt w bajt) – Contra nie ma ustawień zależnych od tego testu |
+| 4. `lines_slow` bez `md_render_pk_forget` | nie – Contra nie ma zachowanego tła (`pk`); każda klatka rysowana w całości, a po klatce drogą wzorcową podpisy linii są nieważne (pełna kopia na kartę) | – |
+| 5. Nagłówek WAV nagrań 52 781 Hz także w NTSC | tak – nagrania z `US_NTSC=1` mają 53 267 próbek/s (240 s = 12 784 100 próbek = 887,8 na klatkę; nagrywarka bez błędu „+czas sterownika” z SoR2), nagłówek mówił 52 781 → na Amidze dźwięki o 0,9 % za niskie i za wolne | `md_audio.c`: nagłówek według `md.ntsc`; **bez przegrywania:** `tools/fix_wav_rate.py` poprawił nagłówki 217 nagrań w `private/sounds/raw`, konwersja od nowa (`snd_convert_ct.py --limit-ids …`, kilka minut): `private/sounds/amiga` 150 MB (stare 0.05 w `private/sounds/amiga_0.05`), nagrania o 0,9 % krótsze, pętle przeliczone (np. B8 12,2–219,0 s → 12,2–217,0 s). Nowe dźwięki trafią do pełnej paczki przy następnym wydaniu |
+
+Sprawdzenie PC: `US_CHECK_LINES` 40 000 klatek do bossa i dalej – 0 różnych pikseli, przebieg gry taki sam (klatek z kolumnami 14 356 jak przed zmianą).
+Amiga 1 (A1200 + Warp 1260, 3.12.2026, krótki test): tryb „csgfx:320x240 8bit”, ekran 240 linii z obrazem na środku;
+logo → tytuł → wybór postaci → poziom 1 (skrypt `boss1.txt`, ok. 110 s), 600 VBlanków gry na 600 tyknięć w rozgrywce;
+Esc w grze → pytanie → Esc = powrót do tytułu, na tytule Esc, Esc = wyjście; procesu gry po wyjściu brak. `Avail FLUSH`
+przed / po: Chip bez zmian, Fast −14 760 B (dziennik `RAM:ct/md.log` 11 KB w RAM:). Zrzut `shot` AmiAgenta na ekranie
+8-bit ma złe kolory i treść – pasów nie da się na nim ocenić (do obejrzenia przez użytkownika).
+
 ## Dźwięk (1.12.2026)
 
 - **Protokół Konami:** `$A8042` (d0.b = numer; przyjmuje `$01-$D9` i `$F1-$FF`) dopisuje bajt do kolejki 256 B

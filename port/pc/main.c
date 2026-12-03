@@ -1162,7 +1162,7 @@ int main(int argc, char **argv)
         md_audio_wav_close();
         printf("[audio] Z80 instrukcji=%u zapisów YM=%u PSG=%u próbek=%u (%.1f s) szczyt=%d\n",
                md_audio_z80_insns, md_audio_ym_writes, md_audio_psg_writes, md_audio_ym_samples,
-               md_audio_ym_samples / 52781.0, md_audio_peak);
+               md_audio_ym_samples / (md.ntsc ? 53267.0 : 52781.0), md_audio_peak);
         printf("[audio] DAC: zapisów $2A=%u, $2B=%02X\n", md_audio_dac_writes, md_audio_dac_enable);
         md_audio_prof_dump();
     }

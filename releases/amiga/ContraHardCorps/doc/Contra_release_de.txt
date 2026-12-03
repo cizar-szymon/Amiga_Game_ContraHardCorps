@@ -5,6 +5,13 @@ Fehler mit F10 (oder Help) im Spiel melden: speichert Spielstand und Bild und
 oeffnet das Berichtsfenster. Die Versionsnummer angeben ("Version Contra" in
 der Shell).
 
+0.06 (3.12.2026)
+- Das Bild steht in der Mitte mit schwarzen Balken oben und unten, wenn die
+  Karte einen 320x240-Bildschirm liefert.
+- Das Spiel startet wie die Konsole nach dem Einschalten (volle
+  Einrichtung der Chips).
+- Klaenge in Tonhoehe und Tempo des Originals (volles Paket).
+
 0.05 (2.12.2026)
 - Schnelleres Zeichnen von spaltenweise gescrollten Hintergruenden (geneigter
   Hintergrund) und grosser Objekte vor den Sprites: der erste Boss laeuft mit
